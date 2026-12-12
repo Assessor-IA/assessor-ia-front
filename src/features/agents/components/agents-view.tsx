@@ -7,6 +7,7 @@ import { useAgentsConfig } from "../hooks";
 import { useAgentsUi } from "../store";
 import { FlowMap } from "./flow-map";
 import { PublishBar } from "./publish-bar";
+import { QualityPanel } from "./quality-panel";
 import { SummaryDialog } from "./summary-dialog";
 import { TestPanel } from "./test-panel";
 
@@ -40,6 +41,7 @@ export function AgentsView() {
         <FlowMap config={config} />
         {testOpen && <TestPanel config={config} />}
       </div>
+      <QualityPanel agentIds={config.specialists.map((s) => s.id)} />
       <SummaryDialog config={config} />
     </div>
   );

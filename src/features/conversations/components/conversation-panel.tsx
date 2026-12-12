@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { useSession } from "@/features/auth/hooks";
+import { usePermission, useSession } from "@/features/auth/hooks";
 import { formatTime, waitingText } from "@/lib/format";
 import { cn, initials } from "@/lib/utils";
 
@@ -59,6 +59,8 @@ function Thread({ conversation }: { conversation: ConversationDetail }) {
   const takeOver = useTakeOver(conversation.id);
   const returnToBot = useReturnToBot(conversation.id);
   const isMine = conversation.mode === "human" && conversation.assignee?.id === me?.id;
+  // Raio-x das respostas do bot: só para quem edita os agentes.
+  const canInspect = usePermission("agents:manage");
   const logRef = useRef<HTMLDivElement>(null);
 
   // Mantém a última mensagem visível quando chegam novas.
@@ -126,7 +128,7 @@ function Thread({ conversation }: { conversation: ConversationDetail }) {
         className="relative flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto bg-muted/40 px-4 py-5"
       >
         {conversation.messages.map((m) => (
-          <MessageBubble key={m.id} message={m} />
+          <MessageBubble key={m.id} message={m} conversationId={canInspect ? conversation.id : undefined} />
         ))}
       </div>
 

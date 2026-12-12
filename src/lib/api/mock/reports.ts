@@ -3,7 +3,7 @@
  * Determinísticos por período, para a tela não mudar a cada recarga.
  */
 import type { ConversationDetail } from "@/features/conversations/types";
-import type { Live, Overview, Period } from "@/features/reports/types";
+import type { AgentsQuality, Live, Overview, Period, RunInsight } from "@/features/reports/types";
 
 function seeded(seed: number) {
   let s = seed;
@@ -158,5 +158,187 @@ export function mockLive(conversations: ConversationDetail[]): Live {
     botActive: conversations.filter((c) => c.mode === "bot").length,
     longestWaitSec: Math.round(longest / 1000),
     updatedAt: new Date().toISOString(),
+  };
+}
+
+// ---------- raio-x das respostas do bot ----------
+
+type Call = RunInsight["calls"][number];
+
+const call = (stage: string, prompt: string | null, latencyMs: number, costBrl: number, extra: Partial<Call> = {}) => ({
+  stage,
+  prompt,
+  agentId: null,
+  provider: "anthropic",
+  modelId: stage === "router" ? "claude-haiku-5-5" : "claude-sonnet-5-5",
+  inputTokens: stage === "router" ? 1_400 : 3_200,
+  outputTokens: stage === "router" ? 90 : 260,
+  latencyMs,
+  costBrl,
+  isFallback: false,
+  error: null,
+  ...extra,
+});
+
+function insight(id: string, minutesAgo: number, fields: Partial<RunInsight> & Pick<RunInsight, "calls">): RunInsight {
+  const calls = fields.calls;
+  return {
+    id,
+    createdAt: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+    version: 3,
+    outcome: "answered",
+    handoff: null,
+    intents: [],
+    latencyMs: calls.reduce((total, c) => total + c.latencyMs, 0),
+    error: null,
+    documents: [],
+    costBrl: calls.reduce((total, c) => total + c.costBrl, 0),
+    tokens: calls.reduce((total, c) => total + c.inputTokens + c.outputTokens, 0),
+    ...fields,
+  };
+}
+
+/** Raio-x das conversas de demonstração, pelo `runId` das respostas do bot em `db.ts`. */
+const RUNS: Record<string, RunInsight[]> = {
+  c_joao: [
+    insight("r_joao_1", 8, {
+      outcome: "asked",
+      intents: [
+        { agentId: "a_trocas", agentName: "Trocas e devoluções", confidence: 0.91, selected: true },
+        { agentId: "a_vendas", agentName: "Vendas", confidence: 0.22, selected: false },
+      ],
+      documents: [{ id: "d_trocas", title: "Política de trocas.pdf", base: "Políticas de troca", baseId: "b_trocas" }],
+      calls: [
+        call("router", "recepcao@684c3e4fa181", 620, 0.004),
+        call("embeddings", null, 140, 0.0001, { provider: "gemini", modelId: "gemini-embedding-2", outputTokens: 0 }),
+        call("specialists", "assistente@931af9061991", 1_850, 0.021, { agentId: "a_trocas" }),
+      ],
+    }),
+    insight("r_joao_2", 5, {
+      intents: [{ agentId: "a_trocas", agentName: "Trocas e devoluções", confidence: 0.88, selected: true }],
+      documents: [
+        { id: "d_trocas", title: "Política de trocas.pdf", base: "Políticas de troca", baseId: "b_trocas" },
+        { id: "d_antigo", title: null, base: null, baseId: null },
+      ],
+      calls: [
+        call("router", "recepcao@684c3e4fa181", 580, 0.004),
+        call("embeddings", null, 120, 0.0001, { provider: "gemini", modelId: "gemini-embedding-2", outputTokens: 0 }),
+        call("specialists", "assistente@931af9061991", 4_900, 0.024, {
+          agentId: "a_trocas",
+          provider: "openai",
+          modelId: "gpt-5.4-mini",
+          isFallback: true,
+        }),
+        call("specialists", "revisao@8b9183aee6b5", 900, 0.006),
+      ],
+    }),
+  ],
+  c_larissa: [
+    insight("r_larissa_1", 13, {
+      outcome: "handoff",
+      handoff: "specialist_asked",
+      intents: [{ agentId: "a_trocas", agentName: "Trocas e devoluções", confidence: 0.94, selected: true }],
+      documents: [
+        {
+          id: "d_resumo_trocas",
+          title: "Resumo de trocas e devoluções",
+          base: "Políticas de troca",
+          baseId: "b_trocas",
+        },
+      ],
+      calls: [
+        call("router", "recepcao@684c3e4fa181", 540, 0.004),
+        call("specialists", "assistente@931af9061991", 2_100, 0.019, { agentId: "a_trocas" }),
+      ],
+    }),
+  ],
+};
+
+export function mockConversationRuns(conversationId: string): RunInsight[] {
+  return structuredClone(RUNS[conversationId] ?? []);
+}
+
+// ---------- qualidade por assistente ----------
+
+/** Números da tela de Agentes, proporcionais ao período e sem mudar a cada recarga. */
+export function mockAgentsQuality(period: Period): AgentsQuality {
+  const scale = period === "today" ? 0.12 : period === "7d" ? 1 : 4.2;
+  const runs = (n: number) => Math.max(1, Math.round(n * scale));
+  const vendas = runs(212);
+  const trocas = period === "today" ? 6 : runs(96);
+  const agents: AgentsQuality["agents"] = [
+    {
+      id: "a_vendas",
+      name: "Vendas",
+      live: true,
+      runs: vendas,
+      previousRuns: runs(190),
+      conversations: Math.round(vendas * 0.62),
+      resolutionRate: 0.86,
+      previousResolutionRate: 0.81,
+      handoffs: [
+        { reason: "no_answer", count: Math.round(vendas * 0.09) },
+        { reason: "customer_asked", count: Math.round(vendas * 0.05) },
+      ],
+      p50LatencyMs: 2_350,
+      p95LatencyMs: 6_900,
+      failures: period === "today" ? 0 : runs(2),
+      costBrl: vendas * 0.031,
+      costPerRun: 0.031,
+    },
+    {
+      id: "a_trocas",
+      name: "Trocas e devoluções",
+      live: true,
+      runs: trocas,
+      previousRuns: runs(104),
+      conversations: Math.round(trocas * 0.7),
+      resolutionRate: 0.64,
+      previousResolutionRate: 0.71,
+      handoffs: [
+        { reason: "specialist_asked", count: Math.round(trocas * 0.22) },
+        { reason: "no_answer", count: Math.round(trocas * 0.14) },
+      ],
+      p50LatencyMs: 2_900,
+      p95LatencyMs: 8_100,
+      failures: 0,
+      costBrl: trocas * 0.034,
+      costPerRun: 0.034,
+    },
+  ];
+  if (period === "30d") {
+    agents.push({
+      id: "a_frete",
+      name: "Frete",
+      live: false,
+      runs: 37,
+      previousRuns: 140,
+      conversations: 30,
+      resolutionRate: 0.7,
+      previousResolutionRate: null,
+      handoffs: [{ reason: "no_answer", count: 11 }],
+      p50LatencyMs: 2_100,
+      p95LatencyMs: 5_400,
+      failures: 0,
+      costBrl: 0.92,
+      costPerRun: 0.0249,
+    });
+  }
+  const reception = {
+    runs: runs(64),
+    greeted: runs(51),
+    handoffs: [{ reason: "rule_match", count: runs(9) }],
+    costBrl: runs(372) * 0.006,
+  };
+  const total = agents.reduce((n, a) => n + a.runs, 0) + reception.runs;
+  return {
+    period,
+    generatedAt: new Date().toISOString(),
+    version: 3,
+    runs: total,
+    costBrl: agents.reduce((n, a) => n + a.costBrl, 0) + reception.costBrl,
+    minRuns: 10,
+    agents,
+    reception,
   };
 }

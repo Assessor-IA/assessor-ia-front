@@ -1,6 +1,7 @@
 import { Lock, Mic } from "lucide-react";
 
 import { RichText } from "@/components/ui/rich-text";
+import { RunInsightToggle } from "@/features/reports/components/run-insight";
 import { formatTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -50,7 +51,11 @@ function AudioMessage({ message }: { message: Message }) {
   );
 }
 
-export function MessageBubble({ message }: { message: Message }) {
+/**
+ * `conversationId`: só para quem edita os agentes. Com ele, a resposta do bot ganha o raio-x
+ * ("Como a IA respondeu").
+ */
+export function MessageBubble({ message, conversationId }: { message: Message; conversationId?: string }) {
   if (message.author === "system") {
     return (
       <p className="self-center rounded-full bg-secondary px-3 py-1.5 text-center text-xs text-secondary-foreground">
@@ -104,6 +109,9 @@ export function MessageBubble({ message }: { message: Message }) {
         {caption ? `${caption} · ` : ""}
         {formatTime(message.createdAt)}
       </span>
+      {conversationId && message.author === "bot" && message.runId && (
+        <RunInsightToggle conversationId={conversationId} runId={message.runId} />
+      )}
     </div>
   );
 }

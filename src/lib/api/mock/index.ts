@@ -52,7 +52,7 @@ import {
   verifyWhatsapp,
 } from "./channels";
 import { getAiConfig, getUsage, removeKey, saveBudget, saveKey, saveStage } from "./ai";
-import { mockLive, mockOverview } from "./reports";
+import { mockAgentsQuality, mockConversationRuns, mockLive, mockOverview } from "./reports";
 import { getChatSettings, renameCompany, saveChatSettings } from "./settings";
 import type { Period } from "@/features/reports/types";
 
@@ -206,6 +206,20 @@ export async function mockRequest({ method, path, body, query }: MockArgs): Prom
     const user = currentUser();
     if (!can(user.role, "reports:view")) throw new ApiError(403, { code: "forbidden" });
     return mockOverview((query?.period as Period) ?? "7d");
+  }
+  if (route === "GET /reports/agents") {
+    const user = currentUser();
+    if (!can(user.role, "agents:manage")) throw new ApiError(403, { code: "forbidden" });
+    return mockAgentsQuality((query?.period as Period) ?? "7d");
+  }
+  const runs = path.match(/^\/reports\/conversations\/([^/]+)\/runs$/);
+  if (runs && method === "GET") {
+    const user = currentUser();
+    if (!can(user.role, "agents:manage")) throw new ApiError(403, { code: "forbidden" });
+    if (!db.conversations.some((c) => c.id === runs[1])) {
+      throw new ApiError(404, { code: "conversation_not_found", message: "Conversa não encontrada." });
+    }
+    return mockConversationRuns(runs[1]);
   }
   if (route === "GET /reports/live") {
     const user = currentUser();

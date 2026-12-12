@@ -72,6 +72,8 @@ export const messageSchema = z.object({
   /** Para mensagens do bot: agente e versão que responderam. */
   agentLabel: z.string().nullable(),
   media: mediaSchema.nullable(),
+  /** Resposta do bot: o atendimento que a produziu, para o raio-x. Ausente nas mensagens antigas. */
+  runId: z.string().nullish(),
 });
 
 export const conversationDetailSchema = conversationSummarySchema.extend({
