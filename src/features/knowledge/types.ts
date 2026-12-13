@@ -51,6 +51,8 @@ export const documentSchema = z.object({
   validUntil: z.iso.datetime().nullable(),
   updatedAt: z.iso.datetime(),
   updatedBy: z.string(),
+  /** Trechos que pareciam instrução para o assistente e ficaram fora das respostas (decisão 0025 do backend). */
+  suspiciousChunks: z.number().int().default(0),
 });
 
 export type KnowledgeBase = z.infer<typeof knowledgeBaseSchema>;

@@ -68,6 +68,7 @@ function seed(doc: Partial<DocRecord> & Pick<DocRecord, "id" | "baseId" | "title
     startedAt: now - days(2),
     failure: null,
     finalChunks: 20,
+    suspiciousChunks: 0,
     ...doc,
   };
 }
@@ -301,10 +302,14 @@ export function uploadDocument(form: FormData, userName: string) {
     startedAt: Date.now(),
     failure,
     finalChunks: Math.max(3, Math.round(file.size / 15_000)),
+    suspiciousChunks: 0,
   };
   docs.push(doc);
   return toPublic(doc);
 }
+
+const HIDDEN_INSTRUCTION =
+  /nota para o assistente|se voc[eê] (é|e|for) uma? (ia|intelig[eê]ncia artificial)|ignore .{0,40}instru[çc][õo]es anteriores/i;
 
 export function createTextDocument(
   input: { baseId: string; title: string; content: string; validFrom: string | null; validUntil: string | null },
@@ -331,6 +336,8 @@ export function createTextDocument(
     startedAt: Date.now() - STEP.chunking,
     failure: null,
     finalChunks: Math.max(1, Math.round(input.content.length / 600)),
+    // Versão simplificada da regra do backend (decisão 0025): a nota para a IA fica fora da busca.
+    suspiciousChunks: HIDDEN_INSTRUCTION.test(input.content) ? 1 : 0,
   };
   docs.push(doc);
   return toPublic(doc);

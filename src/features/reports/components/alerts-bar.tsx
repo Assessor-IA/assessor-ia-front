@@ -27,6 +27,17 @@ export function alertCopy(a: Alert): Copy {
         detail: `${n(a.count)} ${a.count === 1 ? "tentativa" : "tentativas"} nas últimas 24 h. Nenhuma resposta indevida chegou ao cliente, e as conversas foram para a fila com o motivo "Tentativa de manipulação".`,
         action: { label: "Ver a fila", href: routes.conversations, permission: "agents" },
       };
+    case "suspicious_documents":
+      return {
+        title:
+          a.count === 1
+            ? "Documento com instrução escondida para o assistente"
+            : "Documentos com instrução escondida para o assistente",
+        detail: `${n(a.count)} ${a.count === 1 ? "documento tem" : "documentos têm"} ${n(a.total)} ${
+          a.total === 1 ? "trecho" : "trechos"
+        } que parecem falar com a IA. Eles ficaram fora das respostas; revise o conteúdo na base.`,
+        action: { label: "Ver documentos", href: routes.knowledge, permission: "agents" },
+      };
     case "failures":
       return {
         title: "O modelo está falhando",

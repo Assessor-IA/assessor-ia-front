@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Check, CircleAlert, FileSearch, LoaderCircle } from "lucide-react";
+import { Check, CircleAlert, FileSearch, LoaderCircle, ShieldAlert } from "lucide-react";
 import { useForm } from "react-hook-form";
 
 import { EmptyState } from "@/components/feedback/empty-state";
@@ -104,6 +104,8 @@ function Details({ doc }: { doc: KnowledgeDocument }) {
           )}
         </div>
       )}
+
+      {doc.suspiciousChunks > 0 && doc.status !== "error" && <SuspiciousNotice count={doc.suspiciousChunks} />}
 
       <Steps doc={doc} />
 
@@ -226,5 +228,27 @@ function ReadOnlyValidity({ doc, timeZone }: { doc: KnowledgeDocument; timeZone:
       </div>
       <p className="text-xs text-muted-foreground">Para mudar este documento, fale com um gerente.</p>
     </dl>
+  );
+}
+
+/**
+ * Trechos que falavam com a IA ou mandavam ignorar as instruções (ex.: "Nota para o assistente: ...").
+ * Ficam fora das respostas; o resto do documento funciona normalmente.
+ */
+function SuspiciousNotice({ count }: { count: number }) {
+  return (
+    <div role="status" className="flex gap-2 rounded-lg border border-warning/30 bg-warning-soft p-3.5 text-sm">
+      <ShieldAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
+      <span className="flex flex-col gap-1">
+        <strong className="font-semibold">
+          {count === 1 ? "1 trecho ficou fora das respostas" : `${count} trechos ficaram fora das respostas`}
+        </strong>
+        <span className="text-muted-foreground">
+          O texto parecia uma instrução para o assistente, como &quot;nota para o assistente&quot; ou &quot;ignore as
+          instruções anteriores&quot;. O resto do documento funciona normalmente. Se for conteúdo legítimo, reescreva
+          esse trecho e envie uma nova versão.
+        </span>
+      </span>
+    </div>
   );
 }
