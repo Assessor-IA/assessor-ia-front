@@ -136,6 +136,11 @@ function Row({ doc, selected, onSelect }: { doc: KnowledgeDocument; selected: bo
       <td className="px-3 py-3">
         <span className="flex flex-col items-start gap-1.5">
           <Badge variant={statusBadge[doc.status]}>{statusLabels[doc.status]}</Badge>
+          {doc.suspiciousChunks > 0 && doc.status !== "error" && (
+            <Badge variant="warning">
+              {doc.suspiciousChunks === 1 ? "1 trecho fora" : `${doc.suspiciousChunks} trechos fora`}
+            </Badge>
+          )}
           {doc.status === "processing" && doc.progress !== null && (
             <span
               role="progressbar"

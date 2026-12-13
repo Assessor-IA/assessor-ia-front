@@ -39,6 +39,10 @@ describe("avisos", () => {
     expect(alertCopy({ ...reached, onLimit: "downgrade" }).detail).toMatch(/modelo mais barato/);
     expect(alertCopy({ ...reached, onLimit: "alert" }).detail).toMatch(/o limite só avisa/);
     expect(alertCopy({ ...base, code: "novo" }).title).toBe("Algo fora do normal");
+    expect(alertCopy({ ...base, code: "suspicious_documents", count: 1, total: 2 })).toMatchObject({
+      title: "Documento com instrução escondida para o assistente",
+      detail: expect.stringMatching(/^1 documento tem 2 trechos que parecem falar com a IA/),
+    });
     expect(alertCopy({ ...base, code: "injection", count: 3 })).toMatchObject({
       title: "Tentativas de manipulação bloqueadas",
       detail: expect.stringMatching(/^3 tentativas nas últimas 24 h/),
