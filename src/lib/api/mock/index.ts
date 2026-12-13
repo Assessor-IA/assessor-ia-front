@@ -52,7 +52,14 @@ import {
   verifyWhatsapp,
 } from "./channels";
 import { getAiConfig, getUsage, removeKey, saveBudget, saveKey, saveStage } from "./ai";
-import { mockAgentsQuality, mockConversationRuns, mockLive, mockOverview } from "./reports";
+import {
+  mockAgentsQuality,
+  mockAlerts,
+  mockConversationRuns,
+  mockLive,
+  mockOverview,
+  mockVersionsQuality,
+} from "./reports";
 import { getChatSettings, renameCompany, saveChatSettings } from "./settings";
 import type { Period } from "@/features/reports/types";
 
@@ -206,6 +213,17 @@ export async function mockRequest({ method, path, body, query }: MockArgs): Prom
     const user = currentUser();
     if (!can(user.role, "reports:view")) throw new ApiError(403, { code: "forbidden" });
     return mockOverview((query?.period as Period) ?? "7d");
+  }
+  if (route === "GET /reports/alerts") {
+    const role = currentUser().role;
+    const agents = can(role, "agents:manage");
+    const usage = can(role, "usage:view");
+    if (!agents && !usage) throw new ApiError(403, { code: "forbidden" });
+    return mockAlerts({ agents, usage });
+  }
+  if (route === "GET /reports/versions") {
+    if (!can(currentUser().role, "agents:manage")) throw new ApiError(403, { code: "forbidden" });
+    return mockVersionsQuality();
   }
   if (route === "GET /reports/agents") {
     const user = currentUser();

@@ -3,7 +3,15 @@
  * Determinísticos por período, para a tela não mudar a cada recarga.
  */
 import type { ConversationDetail } from "@/features/conversations/types";
-import type { AgentsQuality, Live, Overview, Period, RunInsight } from "@/features/reports/types";
+import type {
+  AgentsQuality,
+  Alert,
+  Live,
+  Overview,
+  Period,
+  RunInsight,
+  VersionQuality,
+} from "@/features/reports/types";
 
 function seeded(seed: number) {
   let s = seed;
@@ -341,4 +349,95 @@ export function mockAgentsQuality(period: Period): AgentsQuality {
     agents,
     reception,
   };
+}
+
+// ---------- números de cada versão ----------
+
+/**
+ * As três versões de demonstração (ver `publications` em agents.ts). A 3, no ar há poucos dias,
+ * ainda tem poucos atendimentos para comparar. Versões publicadas na demonstração não atenderam.
+ */
+export function mockVersionsQuality(): VersionQuality[] {
+  return [
+    {
+      version: 3,
+      runs: 14,
+      resolutionRate: 0.857,
+      handoffs: [{ reason: "customer_asked", count: 2 }],
+      p50LatencyMs: 2_300,
+      p95LatencyMs: 5_800,
+      failures: 0,
+      costBrl: 0.43,
+      costPerRun: 0.0307,
+      enough: false,
+      resolutionChange: null,
+    },
+    {
+      version: 2,
+      runs: 486,
+      resolutionRate: 0.81,
+      handoffs: [
+        { reason: "no_answer", count: 51 },
+        { reason: "specialist_asked", count: 28 },
+        { reason: "customer_asked", count: 13 },
+      ],
+      p50LatencyMs: 2_500,
+      p95LatencyMs: 7_200,
+      failures: 3,
+      costBrl: 15.31,
+      costPerRun: 0.0315,
+      enough: true,
+      resolutionChange: 9.0,
+    },
+    {
+      version: 1,
+      runs: 233,
+      resolutionRate: 0.72,
+      handoffs: [{ reason: "no_answer", count: 65 }],
+      p50LatencyMs: 2_100,
+      p95LatencyMs: 6_400,
+      failures: 1,
+      costBrl: 5.83,
+      costPerRun: 0.025,
+      enough: true,
+      resolutionChange: null,
+    },
+  ];
+}
+
+// ---------- avisos ----------
+
+const blank = {
+  count: null,
+  total: null,
+  p95LatencyMs: null,
+  version: null,
+  previousVersion: null,
+  changePts: null,
+  spentBrl: null,
+  limitBrl: null,
+  projectedBrl: null,
+  onLimit: null,
+};
+
+/** Um aviso de funcionamento (para quem edita os agentes) e um de orçamento (para quem vê o uso de IA). */
+export function mockAlerts({ agents, usage }: { agents: boolean; usage: boolean }): Alert[] {
+  const month = new Date().toISOString().slice(0, 7);
+  const list: Alert[] = [];
+  if (agents) {
+    list.push({ ...blank, code: "fallback", severity: "warning", id: "fallback:demo", count: 14, total: 38 });
+  }
+  if (usage) {
+    list.push({
+      ...blank,
+      code: "budget_near",
+      severity: "warning",
+      id: `budget_near:${month}`,
+      spentBrl: 41.3,
+      limitBrl: 50,
+      projectedBrl: 63.9,
+      onLimit: "downgrade",
+    });
+  }
+  return list;
 }

@@ -2,6 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AlertsBar } from "@/features/reports/components/alerts-bar";
 
 import { useAgentsConfig } from "../hooks";
 import { useAgentsUi } from "../store";
@@ -36,6 +37,7 @@ export function AgentsView() {
 
   return (
     <div className="flex animate-reveal flex-col gap-5">
+      <AlertsBar />
       <PublishBar config={config} />
       <div className={testOpen ? "grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,30rem)]" : "grid gap-5"}>
         <FlowMap config={config} />

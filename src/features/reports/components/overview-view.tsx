@@ -16,6 +16,7 @@ import { fill } from "../colors";
 import { formatCompact, formatDuration, formatInt, formatMs, formatPercent } from "../format";
 import { useOverview } from "../hooks";
 import type { Overview, Period } from "../types";
+import { AlertsBar } from "./alerts-bar";
 import { ChartCard, DataTable } from "./chart-card";
 import { HandoffReasonsChart } from "./handoff-reasons-chart";
 import { KpiTile } from "./kpi-tile";
@@ -34,6 +35,7 @@ export function OverviewView() {
 
   return (
     <div className="flex flex-col gap-5">
+      <AlertsBar />
       {/* "Agora" não depende do período: fica fora das abas. */}
       <LiveStrip />
 

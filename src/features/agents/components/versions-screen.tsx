@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Eye, History, RotateCcw } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Eye, History, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -18,9 +18,15 @@ import {
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { routes } from "@/config/routes";
+import { formatBRL } from "@/features/ai/format";
 import { useBases } from "@/features/knowledge/hooks";
+import { handoffKindLabel } from "@/features/reports/constants";
+import { formatInt, formatMs, formatPercent } from "@/features/reports/format";
+import { useVersionsQuality } from "@/features/reports/hooks";
+import type { VersionQuality } from "@/features/reports/types";
 import { errorMessage } from "@/lib/api/errors";
 import { formatDateTime } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 import { useAgentsConfig, useRestoreVersion, useVersion, useVersions } from "../hooks";
 import type { AgentsVersion, VersionSummary } from "../types";
@@ -34,6 +40,9 @@ import { compareWithLive, describeChanges, type Comparison } from "../versions";
 export function VersionsScreen() {
   const versions = useVersions();
   const config = useAgentsConfig();
+  // Os números são um extra: se falharem, o histórico continua funcionando sem eles.
+  const quality = useVersionsQuality();
+  const stats = new Map((quality.data ?? []).map((q) => [q.version, q]));
   const [viewing, setViewing] = useState<number | null>(null);
   const [restoring, setRestoring] = useState<number | null>(null);
   const current = versions.data?.find((v) => v.current)?.version ?? null;
@@ -79,6 +88,8 @@ export function VersionsScreen() {
               key={summary.version}
               summary={summary}
               first={index === versions.data.length - 1}
+              until={versions.data[index - 1]?.publishedAt ?? null}
+              stats={quality.isSuccess ? (stats.get(summary.version) ?? null) : undefined}
               onView={() => setViewing(summary.version)}
               onRestore={() => setRestoring(summary.version)}
             />
@@ -99,30 +110,37 @@ export function VersionsScreen() {
 function VersionItem({
   summary,
   first,
+  until,
+  stats,
   onView,
   onRestore,
 }: {
   summary: VersionSummary;
   first: boolean;
+  /** Quando a versão seguinte entrou no ar (null: esta é a atual). */
+  until: string | null;
+  /** undefined: números ainda carregando ou indisponíveis; null: a versão nunca atendeu. */
+  stats: VersionQuality | null | undefined;
   onView: () => void;
   onRestore: () => void;
 }) {
   const label = `Versão ${summary.version}`;
   return (
     <li className="flex flex-col gap-3 rounded-xl border bg-card p-4 sm:flex-row sm:items-start sm:justify-between sm:p-5">
-      <div className="flex min-w-0 flex-col gap-1.5">
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-base font-semibold">{label}</h2>
           {summary.current && <Badge variant="success">No ar</Badge>}
         </div>
         <p className="text-xs text-muted-foreground">
-          {formatDateTime(summary.publishedAt)} por {summary.publishedBy}
+          {formatDateTime(summary.publishedAt)} por {summary.publishedBy} · {timeLive(summary.publishedAt, until)}
         </p>
         <ul className="flex flex-col gap-0.5 text-sm leading-relaxed">
           {describeChanges(summary.changes, first).map((line) => (
             <li key={line}>{line}</li>
           ))}
         </ul>
+        {stats !== undefined && <VersionStats stats={stats} />}
       </div>
       <div className="flex shrink-0 flex-wrap gap-2">
         <Button variant="outline" size="sm" onClick={onView} aria-label={`Ver a ${label.toLowerCase()}`}>
@@ -137,6 +155,85 @@ function VersionItem({
         )}
       </div>
     </li>
+  );
+}
+
+/** "No ar há 3 dias" (versão atual) ou "Ficou no ar 6 dias". */
+export function timeLive(from: string, until: string | null, now = Date.now()) {
+  const ms = (until ? new Date(until).getTime() : now) - new Date(from).getTime();
+  const hours = Math.floor(ms / 3_600_000);
+  const days = Math.floor(hours / 24);
+  const span =
+    hours < 1
+      ? "menos de 1 hora"
+      : days < 1
+        ? `${hours} ${hours === 1 ? "hora" : "horas"}`
+        : `${days} ${days === 1 ? "dia" : "dias"}`;
+  return until ? `ficou no ar ${span}` : `no ar há ${span}`;
+}
+
+/** Como a versão se saiu enquanto esteve no ar. */
+function VersionStats({ stats }: { stats: VersionQuality | null }) {
+  if (!stats || stats.runs === 0) {
+    return <p className="text-xs text-muted-foreground">Nenhum atendimento enquanto esteve no ar.</p>;
+  }
+  const change = stats.resolutionChange;
+  const [top] = stats.handoffs;
+  return (
+    <div className="mt-1 flex flex-col gap-1.5 rounded-lg bg-muted/50 px-3 py-2.5 text-sm">
+      {!stats.enough && (
+        <p className="text-xs text-muted-foreground">
+          Ainda é cedo para comparar: {stats.runs === 1 ? "1 atendimento" : `${formatInt(stats.runs)} atendimentos`}.
+        </p>
+      )}
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-4">
+        <div>
+          <dt className="text-xs text-muted-foreground">Resolveu sem a equipe</dt>
+          <dd className="flex flex-wrap items-center gap-x-1.5 font-medium tabular-nums">
+            {formatPercent(stats.resolutionRate)}
+            {change != null && change !== 0 && (
+              <span
+                className={cn(
+                  "inline-flex items-center text-xs whitespace-nowrap",
+                  change > 0 ? "text-success" : "text-danger",
+                )}
+              >
+                {change > 0 ? <ArrowUp aria-hidden className="size-3" /> : <ArrowDown aria-hidden className="size-3" />}
+                <span aria-hidden>{formatInt(Math.abs(Math.round(change)))} pts</span>
+                <span className="sr-only">
+                  {change > 0 ? "subiu" : "caiu"} {formatInt(Math.abs(Math.round(change)))} pontos em relação à versão
+                  anterior
+                </span>
+              </span>
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted-foreground">Atendimentos</dt>
+          <dd className="font-medium tabular-nums">{formatInt(stats.runs)}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted-foreground">Tempo</dt>
+          <dd className="font-medium tabular-nums">
+            {formatMs(stats.p50LatencyMs)}
+            <span className="text-xs font-normal text-muted-foreground"> (lentos {formatMs(stats.p95LatencyMs)})</span>
+          </dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted-foreground">Custo</dt>
+          <dd className="font-medium tabular-nums">
+            {formatBRL(stats.costBrl)}
+            <span className="text-xs font-normal text-muted-foreground"> ({formatBRL(stats.costPerRun)} cada)</span>
+          </dd>
+        </div>
+      </dl>
+      {top && (
+        <p className="text-xs text-muted-foreground">
+          Passou para a equipe {stats.handoffs.reduce((n, h) => n + h.count, 0)} vezes. Mais comum:{" "}
+          {handoffKindLabel(top.reason)}.
+        </p>
+      )}
+    </div>
   );
 }
 

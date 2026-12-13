@@ -147,5 +147,47 @@ export const agentsQualitySchema = z.object({
 });
 
 export type AgentsQuality = z.infer<typeof agentsQualitySchema>;
+
+// ---------- números de cada versão, no histórico ----------
+
+export const versionQualitySchema = z.object({
+  version: z.number().int(),
+  runs: z.number().int(),
+  resolutionRate: z.number(),
+  handoffs: z.array(handoffCountSchema),
+  p50LatencyMs: z.number(),
+  p95LatencyMs: z.number(),
+  failures: z.number().int(),
+  costBrl: z.number(),
+  costPerRun: z.number(),
+  /** Tem atendimentos suficientes para comparar com outra versão. */
+  enough: z.boolean(),
+  /** Pontos de resolução em relação à versão anterior; null se uma das duas não tem atendimentos suficientes. */
+  resolutionChange: z.number().nullable(),
+});
+
+export type VersionQuality = z.infer<typeof versionQualitySchema>;
+
+// ---------- avisos ----------
+
+/** Algo fora do normal. Só números; o texto é escrito na tela, por código. */
+export const alertSchema = z.object({
+  code: z.string(),
+  severity: z.enum(["critical", "warning"]),
+  /** Estável enquanto for o mesmo problema: serve para lembrar que a pessoa dispensou. */
+  id: z.string(),
+  count: z.number().nullable(),
+  total: z.number().nullable(),
+  p95LatencyMs: z.number().nullable(),
+  version: z.number().nullable(),
+  previousVersion: z.number().nullable(),
+  changePts: z.number().nullable(),
+  spentBrl: z.number().nullable(),
+  limitBrl: z.number().nullable(),
+  projectedBrl: z.number().nullable(),
+  onLimit: z.string().nullable(),
+});
+
+export type Alert = z.infer<typeof alertSchema>;
 export type Overview = z.infer<typeof overviewSchema>;
 export type Live = z.infer<typeof liveSchema>;
