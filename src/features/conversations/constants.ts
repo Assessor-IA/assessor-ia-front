@@ -9,6 +9,7 @@ export const handoffReasonLabels: Record<HandoffReason, string> = {
   system_action: "Precisa de ação no sistema",
   negotiation: "Negociação ou exceção",
   rule: "Regra de encaminhamento",
+  security: "Tentativa de manipulação",
   other: "Outro",
 };
 

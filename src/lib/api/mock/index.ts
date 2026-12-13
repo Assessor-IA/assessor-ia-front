@@ -389,8 +389,8 @@ export async function mockRequest({ method, path, body, query }: MockArgs): Prom
       if (conversation.mode !== "bot")
         throw new ApiError(409, { code: "invalid_state", message: "A conversa já está com a equipe." });
       const input = body as HandoffInput;
-      // Mesma regra do backend: "Regra de encaminhamento" é só do atendimento automático.
-      if ((input.reason as string) === "rule")
+      // Mesma regra do backend: "Regra de encaminhamento" e "Tentativa de manipulação" são só do automático.
+      if (["rule", "security"].includes(input.reason as string))
         throw new ApiError(422, { code: "invalid_reason", message: "Escolha outro motivo." });
       const assignee =
         input.assignTo === "queue"

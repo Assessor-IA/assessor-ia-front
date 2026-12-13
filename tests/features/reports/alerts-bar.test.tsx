@@ -39,6 +39,10 @@ describe("avisos", () => {
     expect(alertCopy({ ...reached, onLimit: "downgrade" }).detail).toMatch(/modelo mais barato/);
     expect(alertCopy({ ...reached, onLimit: "alert" }).detail).toMatch(/o limite só avisa/);
     expect(alertCopy({ ...base, code: "novo" }).title).toBe("Algo fora do normal");
+    expect(alertCopy({ ...base, code: "injection", count: 3 })).toMatchObject({
+      title: "Tentativas de manipulação bloqueadas",
+      detail: expect.stringMatching(/^3 tentativas nas últimas 24 h/),
+    });
   });
 
   it("mostra os avisos no Painel e lembra quando a pessoa dispensa", async () => {
@@ -47,6 +51,7 @@ describe("avisos", () => {
     expect(within(region).getByText("Orçamento de IA perto do limite")).toBeInTheDocument();
     expect(within(region).getByText("O modelo reserva está segurando o atendimento")).toBeInTheDocument();
     expect(within(region).getAllByRole("link", { name: /Ver uso de IA|Ver chaves e modelos/ })).toHaveLength(2);
+    expect(within(region).getByText("Tentativa de manipulação bloqueada")).toBeInTheDocument();
 
     await view.user.click(
       within(region).getByRole("button", { name: 'Dispensar o aviso "Orçamento de IA perto do limite"' }),
@@ -61,12 +66,14 @@ describe("avisos", () => {
   });
 
   it("cada pessoa vê o que pode resolver", async () => {
-    // Gerente: só o de funcionamento, sem link para a tela de IA (que ele não acessa).
+    // Gerente: só os de funcionamento, sem link para a tela de IA (que ele não acessa).
     let view = await renderApp(<OverviewPage />, { as: "marina" });
     const region = await screen.findByRole("region", { name: "Avisos" });
     expect(within(region).getByText("O modelo reserva está segurando o atendimento")).toBeInTheDocument();
     expect(within(region).queryByText("Orçamento de IA perto do limite")).not.toBeInTheDocument();
-    expect(within(region).queryByRole("link")).not.toBeInTheDocument();
+    expect(within(region).getByText("Tentativa de manipulação bloqueada")).toBeInTheDocument();
+    expect(within(region).getByRole("link", { name: "Ver a fila" })).toHaveAttribute("href", "/conversas");
+    expect(within(region).queryByRole("link", { name: /Ver uso de IA|Ver chaves e modelos/ })).not.toBeInTheDocument();
     view.unmount();
 
     // Funcionário: nenhum aviso.

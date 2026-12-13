@@ -8,6 +8,8 @@ export const handoffKindLabels: Record<string, string> = {
   tool_failure: "uma ferramenta ou o modelo falhou",
   rules: "a revisão barrou a resposta",
   rule_match: "uma regra de encaminhamento bateu",
+  injection: "a mensagem tentou manipular o bot",
+  leak: "a resposta repetia as instruções internas",
 };
 
 export const handoffKindLabel = (code: string) => handoffKindLabels[code] ?? code;

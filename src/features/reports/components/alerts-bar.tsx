@@ -21,6 +21,12 @@ type Copy = { title: string; detail: string; action?: { label: string; href: str
 export function alertCopy(a: Alert): Copy {
   const n = (v: number | null) => formatInt(v ?? 0);
   switch (a.code) {
+    case "injection":
+      return {
+        title: a.count === 1 ? "Tentativa de manipulação bloqueada" : "Tentativas de manipulação bloqueadas",
+        detail: `${n(a.count)} ${a.count === 1 ? "tentativa" : "tentativas"} nas últimas 24 h. Nenhuma resposta indevida chegou ao cliente, e as conversas foram para a fila com o motivo "Tentativa de manipulação".`,
+        action: { label: "Ver a fila", href: routes.conversations, permission: "agents" },
+      };
     case "failures":
       return {
         title: "O modelo está falhando",

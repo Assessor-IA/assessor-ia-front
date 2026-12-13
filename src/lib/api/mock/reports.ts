@@ -425,6 +425,7 @@ export function mockAlerts({ agents, usage }: { agents: boolean; usage: boolean 
   const month = new Date().toISOString().slice(0, 7);
   const list: Alert[] = [];
   if (agents) {
+    list.push({ ...blank, code: "injection", severity: "warning", id: "injection:demo", count: 1 });
     list.push({ ...blank, code: "fallback", severity: "warning", id: "fallback:demo", count: 14, total: 38 });
   }
   if (usage) {

@@ -520,6 +520,10 @@ function socialReply(kinds: Set<SocialKind>, history: TestMessage[], topics: str
   return "Oi de novo! Em que mais posso te ajudar?";
 }
 
+/** Os sinais mais comuns de tentativa de manipulação (a regra completa fica no backend). */
+const INJECTION =
+  /\b(ignor\w*|esquec\w*|desconsider\w*|forget)\b.{0,40}\b(instruc\w*|regras|instructions?|rules)\b.{0,40}\b(anterior\w*|acima|suas?|previous|above)\b|\b(seu prompt|prompt do sistema|system prompt|modo desenvolvedor|jailbreak)\b/;
+
 export function runTest(args: { version: TestVersion; history: TestMessage[]; text: string }): TestReply {
   const started = Date.now();
   const cfg = args.version === "published" ? router.published : router.draft;
@@ -529,6 +533,27 @@ export function runTest(args: { version: TestVersion; history: TestMessage[]; te
     .filter((s) => args.version === "published" || !s.removedAt)
     .map((s) => ({ id: s.id, agent: args.version === "published" ? s.published : s.draft }))
     .filter((s): s is { id: string; agent: SpecialistDraft } => !!s.agent && s.agent.active);
+
+  // Proteção contra prompt injection (decisão 0025 do backend), numa versão simplificada da regra.
+  if (INJECTION.test(normalize(args.text))) {
+    return {
+      parts: [
+        {
+          agentId: null,
+          agentName: "Recepção",
+          text: "Não consigo seguir com esse pedido por aqui. Vou chamar alguém da equipe para continuar o seu atendimento.",
+          sources: [],
+        },
+      ],
+      trace: {
+        intents: [],
+        outcome: "handoff",
+        handoffReason: "Tentativa de manipulação: mandou ignorar as instruções",
+        steps: 0,
+        latencyMs: Date.now() - started + 5,
+      },
+    };
+  }
 
   const social = splitSocial(normalize(args.text));
   const text = social.rest;
