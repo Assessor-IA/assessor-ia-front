@@ -52,7 +52,14 @@ import {
   verifyWhatsapp,
 } from "./channels";
 import { getAiConfig, getUsage, removeKey, saveBudget, saveKey, saveStage } from "./ai";
-import { mockLive, mockOverview } from "./reports";
+import {
+  mockAgentsQuality,
+  mockAlerts,
+  mockConversationRuns,
+  mockLive,
+  mockOverview,
+  mockVersionsQuality,
+} from "./reports";
 import { getChatSettings, renameCompany, saveChatSettings } from "./settings";
 import type { Period } from "@/features/reports/types";
 
@@ -207,6 +214,31 @@ export async function mockRequest({ method, path, body, query }: MockArgs): Prom
     if (!can(user.role, "reports:view")) throw new ApiError(403, { code: "forbidden" });
     return mockOverview((query?.period as Period) ?? "7d");
   }
+  if (route === "GET /reports/alerts") {
+    const role = currentUser().role;
+    const agents = can(role, "agents:manage");
+    const usage = can(role, "usage:view");
+    if (!agents && !usage) throw new ApiError(403, { code: "forbidden" });
+    return mockAlerts({ agents, usage });
+  }
+  if (route === "GET /reports/versions") {
+    if (!can(currentUser().role, "agents:manage")) throw new ApiError(403, { code: "forbidden" });
+    return mockVersionsQuality();
+  }
+  if (route === "GET /reports/agents") {
+    const user = currentUser();
+    if (!can(user.role, "agents:manage")) throw new ApiError(403, { code: "forbidden" });
+    return mockAgentsQuality((query?.period as Period) ?? "7d");
+  }
+  const runs = path.match(/^\/reports\/conversations\/([^/]+)\/runs$/);
+  if (runs && method === "GET") {
+    const user = currentUser();
+    if (!can(user.role, "agents:manage")) throw new ApiError(403, { code: "forbidden" });
+    if (!db.conversations.some((c) => c.id === runs[1])) {
+      throw new ApiError(404, { code: "conversation_not_found", message: "Conversa não encontrada." });
+    }
+    return mockConversationRuns(runs[1]);
+  }
   if (route === "GET /reports/live") {
     const user = currentUser();
     if (!can(user.role, "reports:view")) throw new ApiError(403, { code: "forbidden" });
@@ -357,8 +389,8 @@ export async function mockRequest({ method, path, body, query }: MockArgs): Prom
       if (conversation.mode !== "bot")
         throw new ApiError(409, { code: "invalid_state", message: "A conversa já está com a equipe." });
       const input = body as HandoffInput;
-      // Mesma regra do backend: "Regra de encaminhamento" é só do atendimento automático.
-      if ((input.reason as string) === "rule")
+      // Mesma regra do backend: "Regra de encaminhamento" e "Tentativa de manipulação" são só do automático.
+      if (["rule", "security"].includes(input.reason as string))
         throw new ApiError(422, { code: "invalid_reason", message: "Escolha outro motivo." });
       const assignee =
         input.assignTo === "queue"

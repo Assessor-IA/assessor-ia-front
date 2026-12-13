@@ -3,6 +3,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "@jest/globals";
 
 import VersionsPage from "@/app/(app)/agentes/versoes/page";
+import { timeLive } from "@/features/agents/components/versions-screen";
 import { navigation } from "@test/navigation";
 import { renderApp } from "@test/render";
 
@@ -19,6 +20,15 @@ describe("histórico de versões dos agentes", () => {
     expect(within(items[0]).getByText("No ar")).toBeInTheDocument();
     expect(within(items[0]).getByText("Mudou Trocas e devoluções.")).toBeInTheDocument();
     expect(within(items[2]).getByText("Primeira versão colocada no ar.")).toBeInTheDocument();
+
+    // Como cada versão se saiu no ar.
+    expect(await within(items[1]).findByText("81%")).toBeInTheDocument();
+    expect(within(items[1]).getByText("subiu 9 pontos em relação à versão anterior")).toBeInTheDocument();
+    expect(within(items[1]).getByText(/Mais comum: não achou a resposta nas bases/)).toBeInTheDocument();
+    expect(within(items[1]).getByText(/ficou no ar 8 dias/)).toBeInTheDocument();
+    expect(within(items[0]).getByText("Ainda é cedo para comparar: 14 atendimentos.")).toBeInTheDocument();
+    expect(within(items[0]).getByText(/no ar há 4 dias/)).toBeInTheDocument();
+    expect(within(items[2]).queryByText(/pontos em relação/)).not.toBeInTheDocument();
     // A versão no ar não tem "voltar".
     expect(screen.queryByRole("button", { name: "Voltar para a versão 3" })).not.toBeInTheDocument();
 
@@ -51,5 +61,14 @@ describe("histórico de versões dos agentes", () => {
     dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: "Voltar para esta versão" }));
     await waitFor(() => expect(navigation.router.push).toHaveBeenLastCalledWith("/agentes"));
+  });
+
+  it("diz há quanto tempo cada versão ficou no ar", () => {
+    const at = "2026-12-01T12:00:00.000Z";
+    const plus = (h: number) => new Date(Date.parse(at) + h * 3_600_000).toISOString();
+    expect(timeLive(at, plus(0.5))).toBe("ficou no ar menos de 1 hora");
+    expect(timeLive(at, plus(1))).toBe("ficou no ar 1 hora");
+    expect(timeLive(at, plus(30))).toBe("ficou no ar 1 dia");
+    expect(timeLive(at, null, Date.parse(plus(5)))).toBe("no ar há 5 horas");
   });
 });

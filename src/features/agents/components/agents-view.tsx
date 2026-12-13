@@ -2,11 +2,13 @@
 
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AlertsBar } from "@/features/reports/components/alerts-bar";
 
 import { useAgentsConfig } from "../hooks";
 import { useAgentsUi } from "../store";
 import { FlowMap } from "./flow-map";
 import { PublishBar } from "./publish-bar";
+import { QualityPanel } from "./quality-panel";
 import { SummaryDialog } from "./summary-dialog";
 import { TestPanel } from "./test-panel";
 
@@ -35,11 +37,13 @@ export function AgentsView() {
 
   return (
     <div className="flex animate-reveal flex-col gap-5">
+      <AlertsBar />
       <PublishBar config={config} />
       <div className={testOpen ? "grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,30rem)]" : "grid gap-5"}>
         <FlowMap config={config} />
         {testOpen && <TestPanel config={config} />}
       </div>
+      <QualityPanel agentIds={config.specialists.map((s) => s.id)} />
       <SummaryDialog config={config} />
     </div>
   );

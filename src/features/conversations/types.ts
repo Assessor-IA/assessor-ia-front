@@ -14,11 +14,13 @@ export const handoffReasonSchema = z.enum([
   "negotiation",
   /** Regra de encaminhamento da empresa (Agentes, "Precisa de uma pessoa"). Só o atendimento automático usa. */
   "rule",
+  /** Tentativa de manipular o bot, bloqueada pela proteção (decisão 0025 do backend). Só o automático usa. */
+  "security",
   "other",
 ]);
 
-/** Motivos que alguém da equipe pode escolher no transbordo manual ("rule" é só do automático). */
-export const manualHandoffReasonSchema = handoffReasonSchema.exclude(["rule"]);
+/** Motivos que alguém da equipe pode escolher no transbordo manual ("rule" e "security" são só do automático). */
+export const manualHandoffReasonSchema = handoffReasonSchema.exclude(["rule", "security"]);
 
 export const handoffSchema = z.object({
   origin: z.enum(["auto", "manual"]),
@@ -72,6 +74,8 @@ export const messageSchema = z.object({
   /** Para mensagens do bot: agente e versão que responderam. */
   agentLabel: z.string().nullable(),
   media: mediaSchema.nullable(),
+  /** Resposta do bot: o atendimento que a produziu, para o raio-x. Ausente nas mensagens antigas. */
+  runId: z.string().nullish(),
 });
 
 export const conversationDetailSchema = conversationSummarySchema.extend({

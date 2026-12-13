@@ -136,6 +136,7 @@ export function seedConversations(): ConversationDetail[] {
           authorName: null,
           agentLabel: "Vendas v3",
           media: null,
+          runId: "r_joao_1",
         },
         {
           id: "m3",
@@ -154,6 +155,7 @@ export function seedConversations(): ConversationDetail[] {
           authorName: null,
           agentLabel: "Vendas v3",
           media: null,
+          runId: "r_joao_2",
         },
       ],
     }),
@@ -189,6 +191,7 @@ export function seedConversations(): ConversationDetail[] {
           authorName: null,
           agentLabel: "Vendas v3",
           media: null,
+          runId: "r_larissa_1",
         },
         {
           id: "m3",
