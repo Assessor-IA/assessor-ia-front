@@ -31,6 +31,9 @@ import {
   saveRouter,
   saveSpecialist,
   suggest,
+  leavePresence,
+  listPresence,
+  touchPresence,
 } from "./agents";
 import {
   createBase,
@@ -253,21 +256,33 @@ export async function mockRequest({ method, path, body, query }: MockArgs): Prom
       return runTest(body as Parameters<typeof runTest>[0]);
     }
     if (!can(user.role, "agents:manage")) throw new ApiError(403, { code: "forbidden" });
+    const draft = (body as { draftRevision?: string } | undefined)?.draftRevision;
     if (route === "GET /agents") return getConfig();
-    if (route === "PUT /agents/router") return saveRouter(body as Parameters<typeof saveRouter>[0]);
-    if (route === "POST /agents/specialists") return createSpecialist(body as Parameters<typeof createSpecialist>[0]);
-    if (route === "POST /agents/publish") return publish(user.name);
+    if (route === "PUT /agents/router") return saveRouter(body as Parameters<typeof saveRouter>[0], user.name);
+    if (route === "POST /agents/specialists") {
+      return createSpecialist(body as Parameters<typeof createSpecialist>[0], user.name);
+    }
+    if (route === "POST /agents/publish") return publish(user.name, draft);
     if (route === "POST /agents/suggest") return suggest(body as Parameters<typeof suggest>[0]);
+    if (route === "GET /agents/presence") return listPresence(user.id);
+    if (route === "POST /agents/presence") return touchPresence((body as { target: string }).target, user);
+    const leaving = path.match(/^\/agents\/presence\/([^/]+)$/);
+    if (leaving && method === "DELETE") return leavePresence(leaving[1], user.id);
     const spec = path.match(/^\/agents\/specialists\/([^/]+)$/);
-    if (spec && method === "PUT") return saveSpecialist(spec[1], body as Parameters<typeof saveSpecialist>[1]);
-    if (spec && method === "DELETE") return removeSpecialist(spec[1]);
+    if (spec && method === "PUT") {
+      return saveSpecialist(spec[1], body as Parameters<typeof saveSpecialist>[1], user.name);
+    }
+    if (spec && method === "DELETE") {
+      const revision = query?.revision === undefined ? undefined : Number(query.revision);
+      return removeSpecialist(spec[1], revision, user.name);
+    }
     const keep = path.match(/^\/agents\/specialists\/([^/]+)\/keep$/);
-    if (keep && method === "POST") return keepSpecialist(keep[1]);
-    if (route === "POST /agents/discard") return discardChanges();
+    if (keep && method === "POST") return keepSpecialist(keep[1], user.name);
+    if (route === "POST /agents/discard") return discardChanges(user.name, draft);
     if (route === "GET /agents/versions") return listVersions();
     const version = path.match(/^\/agents\/versions\/(\d+)(\/restore)?$/);
     if (version && method === "GET" && !version[2]) return getVersion(Number(version[1]));
-    if (version && method === "POST" && version[2]) return restoreVersion(Number(version[1]));
+    if (version && method === "POST" && version[2]) return restoreVersion(Number(version[1]), user.name, draft);
   }
 
   // ---------- conhecimento ----------

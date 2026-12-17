@@ -29,6 +29,7 @@ import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { useAgentsConfig, useRestoreVersion, useVersion, useVersions } from "../hooks";
+import { useSeenDraft } from "../use-concurrent-draft";
 import type { AgentsVersion, VersionSummary } from "../types";
 import { compareWithLive, describeChanges, type Comparison } from "../versions";
 
@@ -101,6 +102,7 @@ export function VersionsScreen() {
       <RestoreDialog
         version={restoring}
         pendingChanges={config.data?.pendingChanges ?? 0}
+        draftRevision={config.data?.draftRevision ?? ""}
         onClose={() => setRestoring(null)}
       />
     </div>
@@ -367,14 +369,18 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 function RestoreDialog({
   version,
   pendingChanges,
+  draftRevision,
   onClose,
 }: {
   version: number | null;
   pendingChanges: number;
+  /** A marca do rascunho: se alguém mudar o rascunho com esta confirmação aberta, a API recusa. */
+  draftRevision: string;
   onClose: () => void;
 }) {
   const restore = useRestoreVersion();
   const navigate = useRouter();
+  const seen = useSeenDraft(version !== null, draftRevision, restore.error);
 
   function close() {
     restore.reset();
@@ -411,12 +417,15 @@ function RestoreDialog({
             loading={restore.isPending}
             onClick={() =>
               version !== null &&
-              restore.mutate(version, {
-                onSuccess: () => {
-                  onClose();
-                  navigate.push(routes.agents);
+              restore.mutate(
+                { version, draftRevision: seen },
+                {
+                  onSuccess: () => {
+                    onClose();
+                    navigate.push(routes.agents);
+                  },
                 },
-              })
+              )
             }
           >
             {restore.isPending ? "Voltando…" : "Voltar para esta versão"}

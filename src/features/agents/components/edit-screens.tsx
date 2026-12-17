@@ -60,7 +60,8 @@ function EditScreen({
 }
 
 function WithConfig({ children }: { children: (config: AgentsConfig) => React.ReactNode }) {
-  const { data, isPending, isError, refetch } = useAgentsConfig();
+  // Confere a cada 30 segundos se alguém salvou, para avisar antes de a pessoa clicar em salvar.
+  const { data, isPending, isError, refetch } = useAgentsConfig({ watch: true });
   if (isPending) return <Skeleton className="h-96 max-w-6xl rounded-xl" aria-busy="true" />;
   if (isError || !data) {
     return (

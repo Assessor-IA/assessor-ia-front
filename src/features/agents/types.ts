@@ -71,21 +71,58 @@ export const specialistDraftSchema = z.object({
   active: z.boolean(),
 });
 
+/**
+ * Revisão do rascunho e quem gravou por último (decisão 0026 do backend). Quem salva manda a revisão
+ * que abriu; se outra pessoa gravou depois, a API responde 409 edit_conflict e nada é gravado.
+ */
+const draftStampFields = {
+  revision: z.number().int(),
+  updatedBy: z.string().nullable(),
+};
+
 export const specialistSchema = specialistDraftSchema.extend({
   id: z.string(),
   state: publishStateSchema,
   updatedAt: z.iso.datetime(),
+  ...draftStampFields,
+});
+
+export const routerSchema = routerConfigSchema.extend({
+  state: publishStateSchema,
+  /** null: a Recepção ainda está no padrão, ninguém gravou. */
+  updatedAt: z.iso.datetime().nullable(),
+  ...draftStampFields,
 });
 
 export const agentsConfigSchema = z.object({
-  router: routerConfigSchema.extend({ state: publishStateSchema }),
+  router: routerSchema,
   specialists: z.array(specialistSchema),
   /** Versão publicada do conjunto (roteador + especialistas). 0 = nada publicado ainda. */
   publishedVersion: z.number(),
   publishedAt: z.iso.datetime().nullable(),
   publishedBy: z.string().nullable(),
   pendingChanges: z.number(),
+  /** Marca do rascunho inteiro: vai de volta ao publicar, descartar ou restaurar. */
+  draftRevision: z.string(),
 });
+
+/** Detalhes do 409 edit_conflict e draft_changed: quem gravou por último e quando. */
+export const draftStampSchema = z.object({
+  revision: z.number().int(),
+  updatedBy: z.string().nullable(),
+  updatedAt: z.iso.datetime({ offset: true }).nullable(),
+});
+
+/** Alguém com a tela de um rascunho aberta. `target`: "router" ou o id do assistente. */
+export const agentsPresenceSchema = z.object({
+  target: z.string(),
+  userId: z.string(),
+  userName: z.string(),
+  seenAt: z.iso.datetime(),
+});
+
+/** Alvo da presença para a Recepção e as regras de conduta, que são o mesmo rascunho. */
+export const ROUTER_TARGET = "router";
 
 // ---------- versões publicadas ----------
 
@@ -157,6 +194,8 @@ export type RouterConfig = z.infer<typeof routerConfigSchema>;
 export type SpecialistDraft = z.infer<typeof specialistDraftSchema>;
 export type Specialist = z.infer<typeof specialistSchema>;
 export type AgentsConfig = z.infer<typeof agentsConfigSchema>;
+export type DraftStamp = z.infer<typeof draftStampSchema>;
+export type AgentsPresence = z.infer<typeof agentsPresenceSchema>;
 export type VersionChanges = z.infer<typeof versionChangesSchema>;
 export type VersionSummary = z.infer<typeof versionSummarySchema>;
 export type AgentsVersion = z.infer<typeof agentsVersionSchema>;

@@ -21,7 +21,8 @@ describe("fluxograma com muitos assistentes", () => {
     for (const name of ["Financeiro", "Agendamento", "Garantia", "Atacado"]) createSpecialist(draft(name));
     // Deixa só um ativo para cair no singular.
     for (const s of getConfig().specialists) if (s.name !== "Vendas") saveSpecialist(s.id, { ...s, active: false });
-    const { router } = getConfig();
+    // Sem a revisão: o teste grava direto, como um cliente antigo.
+    const { revision: _revision, ...router } = getConfig().router;
     saveRouter({
       ...router,
       handoffRules: { ...router.handoffRules, customerAsks: true, noAnswer: false, toolFailure: false },

@@ -11,6 +11,7 @@ import {
   MAX_ALWAYS_HUMAN_LENGTH,
   RULE_MATCH_PREFIX,
   type AgentsConfig,
+  type AgentsPresence,
   type AgentsVersion,
   type PublishState,
   type RouterConfig,
@@ -38,6 +39,9 @@ type SpecialistRecord = {
   published: SpecialistDraft | null;
   removedAt: string | null;
   updatedAt: string;
+  /** Sobe a cada gravação (decisão 0026 do backend). */
+  revision: number;
+  updatedBy: string | null;
 };
 
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -54,7 +58,13 @@ const routerDraft: RouterConfig = {
   reviewAnswers: true,
 };
 
-const router = { draft: structuredClone(routerDraft), published: structuredClone(routerDraft) as RouterConfig | null };
+const router = {
+  draft: structuredClone(routerDraft),
+  published: structuredClone(routerDraft) as RouterConfig | null,
+  revision: 1,
+  updatedAt: iso(Date.now() - 86_400_000 * 4) as string | null,
+  updatedBy: "Marina Souza" as string | null,
+};
 
 const vendas: SpecialistDraft = {
   name: "Vendas",
@@ -85,6 +95,8 @@ const specialists: SpecialistRecord[] = [
     published: structuredClone(vendas),
     removedAt: null,
     updatedAt: iso(Date.now() - 86_400_000 * 4),
+    revision: 1,
+    updatedBy: "Marina Souza",
   },
   {
     id: "a_trocas",
@@ -93,6 +105,8 @@ const specialists: SpecialistRecord[] = [
     published: structuredClone(trocas),
     removedAt: null,
     updatedAt: iso(Date.now() - 3_600_000),
+    revision: 3,
+    updatedBy: "Bianca Rocha",
   },
   {
     id: "a_entregas",
@@ -109,6 +123,8 @@ const specialists: SpecialistRecord[] = [
     published: null,
     removedAt: null,
     updatedAt: iso(Date.now() - 1_800_000),
+    revision: 1,
+    updatedBy: "Marina Souza",
   },
 ];
 
@@ -162,19 +178,59 @@ function toSpecialist(rec: SpecialistRecord): Specialist {
     ...structuredClone(rec.draft),
     state: stateOf(rec.draft, rec.published, !!rec.removedAt),
     updatedAt: rec.updatedAt,
+    revision: rec.revision,
+    updatedBy: rec.updatedBy,
   };
+}
+
+/** Marca do rascunho inteiro: muda quando qualquer parte é gravada, criada, excluída ou restaurada. */
+function draftRevision() {
+  const parts = specialists.map((s) => `${s.id}:${s.revision}:${s.removedAt ? 1 : 0}`).sort();
+  return [`router:${router.revision}`, ...parts].join("|");
+}
+
+type Stamp = { revision: number; updatedAt: string | null; updatedBy: string | null };
+
+/** Outra pessoa gravou depois que a tela abriu: nada é gravado (mesma resposta do backend). */
+function editConflict(stamp: Stamp, what: string) {
+  const who = stamp.updatedBy ?? "Outra pessoa";
+  return new ApiError(409, {
+    code: "edit_conflict",
+    message: `${who} salvou ${what} enquanto você editava. Suas mudanças não foram gravadas, mas continuam na tela: confira as duas versões antes de salvar.`,
+    details: stamp,
+  });
+}
+
+/** Publicar, descartar e restaurar conferem que o rascunho é o mesmo que a pessoa viu. */
+function checkDraft(expected: string | undefined, action: string) {
+  if (expected === undefined || expected === draftRevision()) return;
+  const stamps: Stamp[] = [router, ...specialists].filter((s) => s.updatedAt);
+  const last = stamps.sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""))[0];
+  const who = last?.updatedBy ?? "Outra pessoa";
+  throw new ApiError(409, {
+    code: "draft_changed",
+    message: `${who} mudou o rascunho depois que você abriu esta tela. Confira as mudanças antes de ${action}.`,
+    details: last ?? { revision: 0, updatedAt: null, updatedBy: null },
+  });
 }
 
 export function getConfig(): AgentsConfig {
   const list = specialists.map(toSpecialist);
   const routerState = stateOf(router.draft, router.published);
   return {
-    router: { ...structuredClone(router.draft), state: routerState },
+    router: {
+      ...structuredClone(router.draft),
+      state: routerState,
+      revision: router.revision,
+      updatedAt: router.updatedAt,
+      updatedBy: router.updatedBy,
+    },
     specialists: list,
     publishedVersion: latest()?.version ?? 0,
     publishedAt: latest()?.publishedAt ?? null,
     publishedBy: latest()?.publishedBy ?? null,
     pendingChanges: list.filter((s) => s.state !== "published").length + (routerState === "published" ? 0 : 1),
+    draftRevision: draftRevision(),
   };
 }
 
@@ -205,12 +261,36 @@ function checkAlwaysHuman(rules: string[]): string[] {
   return clean;
 }
 
-export function saveRouter(input: RouterConfig) {
-  const draft = structuredClone(input);
+/** Só os campos do rascunho, como o backend: o que vem a mais (estado, autor) não é gravado. */
+function routerFields(input: RouterConfig): RouterConfig {
+  const { guidelines, fallback, confidenceThreshold, maxIntentsPerMessage, handoffRules, reviewAnswers } = input;
+  return structuredClone({
+    guidelines,
+    fallback,
+    confidenceThreshold,
+    maxIntentsPerMessage,
+    handoffRules,
+    reviewAnswers,
+  });
+}
+
+function specialistFields(input: SpecialistDraft): SpecialistDraft {
+  const { name, intent, examples, instructions, baseIds, canHandoff, active } = input;
+  return structuredClone({ name, intent, examples, instructions, baseIds, canHandoff, active });
+}
+
+export function saveRouter(input: RouterConfig & { revision?: number }, userName = "Você") {
+  const { revision } = input;
+  const draft = routerFields(input);
   // Sem o campo (cliente antigo), a lista salva fica como está, como no backend.
   const saved = router.draft.handoffRules.alwaysHuman;
   draft.handoffRules.alwaysHuman = checkAlwaysHuman(input.handoffRules.alwaysHuman ?? saved);
+  if (same(draft, router.draft)) return getConfig();
+  if (revision !== undefined && revision !== router.revision) throw editConflict(router, "a Recepção");
   router.draft = draft;
+  router.revision += 1;
+  router.updatedAt = iso(Date.now());
+  router.updatedBy = userName;
   return getConfig();
 }
 
@@ -228,7 +308,7 @@ function findSpecialist(id: string) {
   return rec;
 }
 
-export function createSpecialist(draft: SpecialistDraft) {
+export function createSpecialist(draft: SpecialistDraft, userName = "Você") {
   checkBases(draft.baseIds);
   checkUniqueName(draft.name);
   const rec: SpecialistRecord = {
@@ -237,12 +317,16 @@ export function createSpecialist(draft: SpecialistDraft) {
     published: null,
     removedAt: null,
     updatedAt: iso(Date.now()),
+    revision: 1,
+    updatedBy: userName,
   };
   specialists.push(rec);
   return toSpecialist(rec);
 }
 
-export function saveSpecialist(id: string, draft: SpecialistDraft) {
+export function saveSpecialist(id: string, input: SpecialistDraft & { revision?: number }, userName = "Você") {
+  const { revision } = input;
+  const draft = specialistFields(input);
   const rec = findSpecialist(id);
   if (rec.removedAt) {
     throw new ApiError(409, {
@@ -251,12 +335,17 @@ export function saveSpecialist(id: string, draft: SpecialistDraft) {
     });
   }
   checkBases(draft.baseIds);
+  if (revision !== undefined && revision !== rec.revision) throw editConflict(rec, "este assistente");
+  if (same(draft, rec.draft)) return toSpecialist(rec);
   rec.draft = structuredClone(draft);
   rec.updatedAt = iso(Date.now());
+  rec.revision += 1;
+  rec.updatedBy = userName;
   return toSpecialist(rec);
 }
 
-export function publish(userName: string) {
+export function publish(userName: string, draft?: string) {
+  checkDraft(draft, "colocar no ar");
   const staying = specialists.filter((s) => !s.removedAt);
   if (!staying.some((s) => s.draft.active)) {
     throw new ApiError(422, {
@@ -280,8 +369,9 @@ export function publish(userName: string) {
 
 // ---------- excluir, descartar e versões (decisão 0022 do backend) ----------
 
-export function removeSpecialist(id: string) {
+export function removeSpecialist(id: string, revision?: number, userName = "Você") {
   const rec = findSpecialist(id);
+  if (revision !== undefined && revision !== rec.revision) throw editConflict(rec, "este assistente");
   const remaining = specialists.filter((s) => s.id !== id && !s.removedAt);
   if (rec.draft.active && !remaining.some((s) => s.draft.active)) {
     throw new ApiError(422, {
@@ -291,15 +381,20 @@ export function removeSpecialist(id: string) {
   }
   // Nunca foi ao ar: some na hora. No ar: fica marcado e sai na próxima publicação.
   if (rec.published === null) specialists.splice(specialists.indexOf(rec), 1);
-  else rec.removedAt ??= iso(Date.now());
+  else if (!rec.removedAt) touch(rec, userName, { removedAt: iso(Date.now()) });
   return getConfig();
 }
 
-export function keepSpecialist(id: string) {
+/** Grava uma mudança no registro: sobe a revisão e marca quem fez. */
+function touch(rec: SpecialistRecord, userName: string, changes: Partial<SpecialistRecord>) {
+  Object.assign(rec, changes, { revision: rec.revision + 1, updatedAt: iso(Date.now()), updatedBy: userName });
+}
+
+export function keepSpecialist(id: string, userName = "Você") {
   const rec = findSpecialist(id);
   if (rec.removedAt) {
     checkUniqueName(rec.draft.name, id);
-    rec.removedAt = null;
+    touch(rec, userName, { removedAt: null });
   }
   return getConfig();
 }
@@ -310,16 +405,20 @@ function withoutId({ id, ...draft }: AgentsVersion["specialists"][number]): Spec
 }
 
 /** O rascunho passa a ser igual a uma publicação. */
-function loadIntoDraft(publication: AgentsVersion) {
+function loadIntoDraft(publication: AgentsVersion, userName: string) {
   const live = latest();
-  router.draft = structuredClone(publication.router);
+  if (!same(router.draft, publication.router)) {
+    router.draft = structuredClone(publication.router);
+    router.revision += 1;
+    router.updatedAt = iso(Date.now());
+    router.updatedBy = userName;
+  }
   const ids = new Set(publication.specialists.map((s) => s.id));
   for (const { id, ...draft } of publication.specialists) {
     const rec = specialists.find((s) => s.id === id);
     if (rec) {
-      rec.draft = structuredClone(draft);
-      rec.removedAt = null;
-      rec.updatedAt = iso(Date.now());
+      if (!same(rec.draft, draft) || rec.removedAt)
+        touch(rec, userName, { draft: structuredClone(draft), removedAt: null });
     } else {
       // Já tinha saído: volta com o mesmo id.
       const published = live?.specialists.find((s) => s.id === id);
@@ -329,6 +428,8 @@ function loadIntoDraft(publication: AgentsVersion) {
         published: published ? withoutId(published) : null,
         removedAt: null,
         updatedAt: iso(Date.now()),
+        revision: 1,
+        updatedBy: userName,
       });
     }
   }
@@ -336,14 +437,15 @@ function loadIntoDraft(publication: AgentsVersion) {
   for (const rec of [...specialists]) {
     if (ids.has(rec.id)) continue;
     if (rec.published === null) specialists.splice(specialists.indexOf(rec), 1);
-    else rec.removedAt ??= iso(Date.now());
+    else if (!rec.removedAt) touch(rec, userName, { removedAt: iso(Date.now()) });
   }
 }
 
-export function discardChanges() {
+export function discardChanges(userName = "Você", draft?: string) {
+  checkDraft(draft, "descartar");
   const live = latest();
   if (!live) throw new ApiError(409, { code: "not_published", message: "Ainda não há versão no ar para voltar." });
-  loadIntoDraft(live);
+  loadIntoDraft(live, userName);
   return getConfig();
 }
 
@@ -376,9 +478,41 @@ export function getVersion(version: number): AgentsVersion {
   return structuredClone(found);
 }
 
-export function restoreVersion(version: number) {
-  loadIntoDraft(getVersion(version));
+export function restoreVersion(version: number, userName = "Você", draft?: string) {
+  checkDraft(draft, "restaurar esta versão");
+  loadIntoDraft(getVersion(version), userName);
   return getConfig();
+}
+
+// ---------- quem está editando (decisão 0026 do backend) ----------
+
+/** Sinal de cada tela aberta. Expira em 60 segundos sem sinal novo, como no backend. */
+const presence = new Map<string, AgentsPresence>();
+const PRESENCE_TTL_MS = 60_000;
+
+/**
+ * Na demonstração, a Bianca está com "Trocas e devoluções" aberto: o sinal dela é renovado a cada
+ * consulta, para a tela mostrar o aviso. Some se alguém excluir o assistente.
+ */
+function demoPresence(): AgentsPresence[] {
+  if (!specialists.some((s) => s.id === "a_trocas")) return [];
+  return [{ target: "a_trocas", userId: "u_bianca", userName: "Bianca Rocha", seenAt: iso(Date.now()) }];
+}
+
+export function listPresence(userId: string): AgentsPresence[] {
+  const since = Date.now() - PRESENCE_TTL_MS;
+  const live = [...presence.values()].filter((p) => Date.parse(p.seenAt) >= since);
+  return [...demoPresence(), ...live].filter((p) => p.userId !== userId);
+}
+
+export function touchPresence(target: string, user: { id: string; name: string }) {
+  if (target !== "router") findSpecialist(target);
+  presence.set(`${target}|${user.id}`, { target, userId: user.id, userName: user.name, seenAt: iso(Date.now()) });
+  return listPresence(user.id);
+}
+
+export function leavePresence(target: string, userId: string) {
+  presence.delete(`${target}|${userId}`);
 }
 
 // ---------- sugestão com IA ----------

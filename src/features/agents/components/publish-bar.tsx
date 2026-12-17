@@ -21,6 +21,7 @@ import { formatRelative } from "@/lib/format";
 import { publishStateBadge, publishStateLabels } from "../constants";
 import { useDiscardChanges, usePublish } from "../hooks";
 import { useAgentsUi } from "../store";
+import { useSeenDraft } from "../use-concurrent-draft";
 import type { AgentsConfig } from "../types";
 
 /** Estado da publicação. Recepção e assistentes vão ao ar juntos, numa versão do conjunto (o número fica só por trás). */
@@ -31,6 +32,9 @@ export function PublishBar({ config }: { config: AgentsConfig }) {
   const discard = useDiscardChanges();
   const [discardOpen, setDiscardOpen] = useState(false);
   const live = config.publishedVersion > 0;
+  // O que a pessoa revisou na confirmação. Se alguém mudar o rascunho nesse meio tempo, a API recusa.
+  const seenToPublish = useSeenDraft(open, config.draftRevision, publish.error);
+  const seenToDiscard = useSeenDraft(discardOpen, config.draftRevision, discard.error);
 
   const pending = [
     ...(config.router.state !== "published" ? [{ name: "Recepção", state: config.router.state }] : []),
@@ -81,7 +85,13 @@ export function PublishBar({ config }: { config: AgentsConfig }) {
         </Button>
       </div>
 
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) publish.reset();
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Colocar as mudanças no ar?</DialogTitle>
@@ -109,7 +119,7 @@ export function PublishBar({ config }: { config: AgentsConfig }) {
             <Button
               loading={publish.isPending}
               onClick={() =>
-                publish.mutate(undefined, {
+                publish.mutate(seenToPublish, {
                   onSuccess: () => setOpen(false),
                 })
               }
@@ -155,7 +165,7 @@ export function PublishBar({ config }: { config: AgentsConfig }) {
             <Button
               variant="destructive"
               loading={discard.isPending}
-              onClick={() => discard.mutate(undefined, { onSuccess: () => setDiscardOpen(false) })}
+              onClick={() => discard.mutate(seenToDiscard, { onSuccess: () => setDiscardOpen(false) })}
             >
               {discard.isPending ? "Descartando…" : "Descartar mudanças"}
             </Button>

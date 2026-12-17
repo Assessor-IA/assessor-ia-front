@@ -11,9 +11,11 @@ import { routes } from "@/config/routes";
 import { cn } from "@/lib/utils";
 
 import { publishStateBadge, publishStateLabels } from "../constants";
+import { usePresence } from "../hooks";
 import { useAgentsUi, type Selection } from "../store";
 import { lastTestPath } from "../test-path";
-import type { AgentsConfig, PublishState, Specialist } from "../types";
+import { ROUTER_TARGET, type AgentsConfig, type PublishState, type Specialist } from "../types";
+import { namesText } from "./concurrent-editing";
 
 /** A partir de quantos assistentes a busca aparece. */
 const SEARCH_FROM = 7;
@@ -39,6 +41,9 @@ export function FlowMap({ config }: { config: AgentsConfig }) {
     (sel.kind !== "agent" || (selection.kind === "agent" && selection.id === sel.id));
 
   const { router, specialists } = config;
+  // Quem está com cada rascunho aberto agora. A Recepção e as regras de conduta são o mesmo rascunho.
+  const { data: presence = [] } = usePresence();
+  const editingOf = (target: string) => namesText(presence.filter((p) => p.target === target)) || undefined;
   // Quem vai sair na próxima publicação ainda aparece, mas não conta como ativo.
   const active = specialists.filter((s) => s.active && s.state !== "removed").length;
   const term = normalize(query.trim());
@@ -81,6 +86,7 @@ export function FlowMap({ config }: { config: AgentsConfig }) {
             title="Regras de conduta"
             subtitle={firstLine(router.guidelines)}
             state={router.state}
+            editing={editingOf(ROUTER_TARGET)}
             footer={
               <span className="text-xs text-muted-foreground">
                 {router.reviewAnswers ? "Revisão das respostas ligada" : "Revisão das respostas desligada"}
@@ -101,6 +107,7 @@ export function FlowMap({ config }: { config: AgentsConfig }) {
             title="Recepção"
             subtitle="Lê cada mensagem e entende o assunto"
             state={router.state}
+            editing={editingOf(ROUTER_TARGET)}
           />
         </li>
 
@@ -143,6 +150,7 @@ export function FlowMap({ config }: { config: AgentsConfig }) {
                     agent={agent}
                     selected={is({ kind: "agent", id: agent.id })}
                     passed={!!path?.agentIds.has(agent.id)}
+                    editing={editingOf(agent.id)}
                     onClick={() => requestSelect({ kind: "agent", id: agent.id })}
                   />
                 </li>
@@ -215,16 +223,20 @@ function AgentNode({
   agent,
   selected,
   passed,
+  editing,
   onClick,
 }: {
   agent: Specialist;
   selected: boolean;
   passed: boolean;
+  /** Quem está com o assistente aberto agora. */
+  editing?: string;
   onClick: () => void;
 }) {
   return (
     <FlowNode
       className="w-full"
+      editing={editing}
       selected={selected}
       passed={passed}
       muted={!agent.active || agent.state === "removed"}
@@ -258,6 +270,7 @@ function FlowNode({
   state,
   footer,
   muted,
+  editing,
   className,
 }: {
   selected: boolean;
@@ -269,6 +282,8 @@ function FlowNode({
   state?: PublishState;
   footer?: React.ReactNode;
   muted?: boolean;
+  /** Nomes de quem está com este rascunho aberto agora. */
+  editing?: string;
   className?: string;
 }) {
   return (
@@ -295,6 +310,12 @@ function FlowNode({
       </span>
       <span className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">{subtitle}</span>
       {footer}
+      {editing && (
+        <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-info-soft px-2 py-0.5 text-xs font-medium text-info">
+          <Users aria-hidden="true" className="size-3.5" />
+          {editing} editando agora
+        </span>
+      )}
       {passed && (
         <span className="mt-auto inline-flex w-fit items-center gap-1.5 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
           <span aria-hidden="true" className="size-1.5 rounded-full bg-primary" />
